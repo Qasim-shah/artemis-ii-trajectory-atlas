@@ -1,0 +1,3065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Artemis II Trajectory Atlas</title>
+  <meta
+    name="description"
+    content="A more comprehensive Artemis II mission dashboard for exploring the free-return lunar trajectory, mission phases, and orbital mechanics."
+  >
+  <link
+    rel="icon"
+    href='data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="%23071326"/><circle cx="32" cy="32" r="20" fill="none" stroke="%2373eaff" stroke-width="4"/><circle cx="24" cy="24" r="6" fill="%237db8ff"/></svg>'
+  >
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #050814;
+      --bg-deep: #07101f;
+      --surface: rgba(11, 18, 32, 0.78);
+      --surface-strong: rgba(15, 24, 43, 0.92);
+      --surface-soft: rgba(12, 20, 34, 0.64);
+      --border: rgba(126, 157, 204, 0.16);
+      --border-strong: rgba(147, 182, 232, 0.28);
+      --text-primary: #eef4ff;
+      --text-secondary: #c0d0e6;
+      --text-muted: #91a5c2;
+      --blue: #7db8ff;
+      --cyan: #73eaff;
+      --mint: #7dffbf;
+      --amber: #ffc477;
+      --rose: #ff7d8f;
+      --lilac: #bcaeff;
+      --phase-accent: #73eaff;
+      --shadow-soft: 0 28px 70px rgba(0, 0, 0, 0.28);
+      --shadow-card: 0 16px 40px rgba(3, 6, 12, 0.4);
+      --radius-xl: 28px;
+      --radius-lg: 20px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --font-sans: "Space Grotesk", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", monospace;
+    }
+
+    html {
+      font-size: 16px;
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      color: var(--text-primary);
+      background:
+        radial-gradient(circle at top left, rgba(29, 55, 94, 0.35), transparent 34%),
+        radial-gradient(circle at top right, rgba(0, 180, 255, 0.18), transparent 28%),
+        linear-gradient(180deg, #050814 0%, #050b17 55%, #07111e 100%);
+      overflow-x: hidden;
+    }
+
+    body::before,
+    body::after {
+      content: "";
+      position: fixed;
+      z-index: 0;
+      pointer-events: none;
+      border-radius: 999px;
+      filter: blur(100px);
+      opacity: 0.45;
+    }
+
+    body::before {
+      width: 28rem;
+      height: 28rem;
+      top: -10rem;
+      right: -6rem;
+      background: rgba(0, 217, 255, 0.12);
+    }
+
+    body::after {
+      width: 32rem;
+      height: 32rem;
+      bottom: -14rem;
+      left: -10rem;
+      background: rgba(74, 144, 255, 0.14);
+    }
+
+    #star-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .page-shell {
+      position: relative;
+      z-index: 1;
+      width: min(1600px, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 24px 0 48px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0 0 1.2rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--border);
+      animation: reveal 0.7s ease both;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .brand-mark {
+      position: relative;
+      width: 3.25rem;
+      height: 3.25rem;
+      border-radius: 1rem;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.35), transparent 42%),
+        linear-gradient(145deg, rgba(105, 176, 255, 0.92), rgba(54, 120, 255, 0.3));
+      border: 1px solid rgba(180, 220, 255, 0.34);
+      box-shadow: 0 18px 40px rgba(30, 84, 168, 0.28);
+      animation: badge-float 6s ease-in-out infinite;
+    }
+
+    .brand-mark::after {
+      content: "";
+      width: 1.4rem;
+      height: 1.4rem;
+      border-radius: 999px;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.08);
+    }
+
+    .brand-copy p {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 0.2rem;
+    }
+
+    .brand-copy h1 {
+      font-size: clamp(1.6rem, 2vw, 2rem);
+      letter-spacing: -0.05em;
+    }
+
+    .status-stack {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.65rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.72rem 1rem;
+      border-radius: 999px;
+      background: rgba(12, 18, 30, 0.72);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      box-shadow: var(--shadow-card);
+      backdrop-filter: blur(12px);
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .status-pill strong {
+      color: var(--text-primary);
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+
+    .status-dot {
+      width: 0.55rem;
+      height: 0.55rem;
+      border-radius: 999px;
+      background: var(--mint);
+      box-shadow: 0 0 0 0 rgba(125, 255, 191, 0.35);
+      animation: pulse 2.2s ease-in-out infinite;
+    }
+
+    .page-main {
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .surface {
+      position: relative;
+      overflow: hidden;
+      border-radius: var(--radius-xl);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow-soft);
+      backdrop-filter: blur(18px);
+      animation: reveal 0.7s ease both;
+    }
+
+    .surface::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 26%),
+        radial-gradient(circle at top right, rgba(99, 201, 255, 0.08), transparent 28%);
+      pointer-events: none;
+    }
+
+    .surface > * {
+      position: relative;
+      z-index: 1;
+    }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .intro-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+      gap: 1.5rem;
+    }
+
+    .hero-copy {
+      padding: clamp(1.5rem, 3vw, 2.2rem);
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .hero-copy h2 {
+      max-width: 13ch;
+      font-size: clamp(2.4rem, 5vw, 5rem);
+      line-height: 0.92;
+      letter-spacing: -0.07em;
+    }
+
+    .hero-copy .lede {
+      max-width: 62ch;
+      color: var(--text-secondary);
+      font-size: 1.03rem;
+      line-height: 1.65;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .action-btn {
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 0.9rem 1.15rem;
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      font-weight: 500;
+      touch-action: manipulation;
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .action-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .action-btn--primary {
+      background: linear-gradient(135deg, rgba(96, 182, 255, 0.95), rgba(34, 214, 255, 0.9));
+      color: #05111d;
+      box-shadow: 0 18px 36px rgba(24, 110, 185, 0.28);
+    }
+
+    .action-btn--ghost {
+      background: rgba(8, 15, 26, 0.65);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+
+    .hero-kpis {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    .kpi-card {
+      padding: 1rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(9, 15, 28, 0.55);
+    }
+
+    .kpi-card span {
+      display: block;
+      margin-bottom: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .kpi-card strong {
+      display: block;
+      font-size: 1.12rem;
+      line-height: 1.3;
+      letter-spacing: -0.03em;
+    }
+
+    .hero-brief {
+      padding: 1.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .brief-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .brief-heading h3 {
+      font-size: 1.2rem;
+      letter-spacing: -0.04em;
+    }
+
+    .brief-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.55rem 0.8rem;
+      border-radius: 999px;
+      background: rgba(115, 234, 255, 0.12);
+      border: 1px solid rgba(115, 234, 255, 0.18);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .brief-grid {
+      display: grid;
+      gap: 0.8rem;
+    }
+
+    .brief-item {
+      padding: 1rem 1.05rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+
+    .brief-item strong {
+      display: block;
+      margin-bottom: 0.35rem;
+      font-size: 1rem;
+      letter-spacing: -0.03em;
+    }
+
+    .brief-item p {
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+    .stage-layout {
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr) 340px;
+      grid-template-areas: "left visual right";
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    .stage-column--left {
+      grid-area: left;
+    }
+
+    .stage-visual {
+      grid-area: visual;
+    }
+
+    .stage-column--right {
+      grid-area: right;
+    }
+
+    .stage-column {
+      padding: 1.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.35rem;
+    }
+
+    .section-head {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .section-head h3 {
+      font-size: 1.15rem;
+      letter-spacing: -0.03em;
+    }
+
+    .phase-rail {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+    }
+
+    .phase-card {
+      position: relative;
+      width: 100%;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 0.8rem;
+      align-items: start;
+      padding: 0.95rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(10, 16, 28, 0.55);
+      color: inherit;
+      cursor: pointer;
+      overflow: hidden;
+      text-align: left;
+      touch-action: manipulation;
+      transition: transform 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .phase-card:hover {
+      transform: translateY(-1px);
+      border-color: var(--border-strong);
+      background: rgba(14, 24, 40, 0.82);
+    }
+
+    .phase-card.active {
+      border-color: var(--phase-accent);
+      background: linear-gradient(135deg, rgba(9, 17, 29, 0.92), rgba(14, 29, 44, 0.92));
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    }
+
+    .phase-card.complete .phase-index {
+      color: var(--mint);
+    }
+
+    .phase-progress-track {
+      grid-column: 1 / -1;
+      height: 0.28rem;
+      margin-top: 0.2rem;
+      border-radius: 999px;
+      background: rgba(130, 156, 196, 0.12);
+      overflow: hidden;
+    }
+
+    .phase-progress-fill {
+      display: block;
+      width: 100%;
+      height: 100%;
+      transform-origin: left center;
+      transform: scaleX(0);
+      border-radius: inherit;
+      background: linear-gradient(90deg, rgba(115, 234, 255, 0.8), rgba(125, 255, 191, 0.92));
+      transition: transform 0.26s ease, background 0.26s ease;
+    }
+
+    .phase-card.complete .phase-progress-fill {
+      background: linear-gradient(90deg, rgba(125, 255, 191, 0.88), rgba(154, 255, 210, 0.95));
+    }
+
+    .phase-index {
+      padding-top: 0.18rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--phase-accent);
+    }
+
+    .phase-copy strong {
+      display: block;
+      margin-bottom: 0.3rem;
+      font-size: 0.98rem;
+      line-height: 1.25;
+      letter-spacing: -0.03em;
+    }
+
+    .phase-copy small {
+      display: block;
+      color: var(--text-secondary);
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+
+    .phase-duration {
+      padding-top: 0.18rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .phase-summary-copy {
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+      line-height: 1.65;
+    }
+
+    .metadata-grid {
+      display: grid;
+      gap: 0.7rem;
+    }
+
+    .metadata-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.75rem;
+      padding-bottom: 0.7rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .metadata-row:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .metadata-row span {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .metadata-row strong {
+      max-width: 62%;
+      text-align: right;
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .legend-list {
+      display: grid;
+      gap: 0.6rem;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 0.7rem;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .legend-swatch {
+      width: 1rem;
+      height: 0.25rem;
+      border-radius: 999px;
+      flex-shrink: 0;
+    }
+
+    .stage-visual {
+      padding: 1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .visual-topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      gap: 1rem;
+      padding: 0.25rem 0.4rem 0;
+    }
+
+    .phase-callout {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      max-width: 34rem;
+    }
+
+    .phase-callout h3 {
+      font-size: clamp(1.5rem, 2.2vw, 2.25rem);
+      line-height: 1.02;
+      letter-spacing: -0.05em;
+    }
+
+    .phase-callout p:last-child {
+      color: var(--text-secondary);
+      font-size: 0.96rem;
+      line-height: 1.6;
+    }
+
+    .control-grid {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 0.65rem;
+    }
+
+    .control-btn {
+      padding: 0.78rem 0.95rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(9, 14, 25, 0.76);
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      cursor: pointer;
+      touch-action: manipulation;
+      transition: transform 0.22s ease, border-color 0.22s ease, color 0.22s ease, background 0.22s ease;
+    }
+
+    .control-btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .control-btn.active {
+      color: var(--phase-accent);
+      border-color: var(--phase-accent);
+      background: rgba(13, 23, 36, 0.88);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    }
+
+    .canvas-shell {
+      position: relative;
+      min-height: clamp(460px, 62vh, 780px);
+      border-radius: calc(var(--radius-xl) - 0.2rem);
+      border: 1px solid rgba(132, 168, 215, 0.16);
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 30%, rgba(50, 118, 173, 0.18), transparent 40%),
+        linear-gradient(180deg, rgba(6, 10, 18, 0.78), rgba(5, 8, 16, 0.96));
+    }
+
+    .canvas-shell::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 50% 50%, transparent 50%, rgba(2, 4, 10, 0.24) 100%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.02), transparent 20%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #orbit-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .canvas-overlay {
+      position: absolute;
+      left: 1rem;
+      right: 1rem;
+      display: grid;
+      gap: 0.75rem;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .canvas-overlay--top {
+      top: 1rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .canvas-overlay--bottom {
+      bottom: 1rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .overlay-card {
+      padding: 0.85rem 0.95rem;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(140, 175, 220, 0.16);
+      background: rgba(7, 12, 22, 0.72);
+      backdrop-filter: blur(12px);
+      transition: border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .overlay-card span {
+      display: block;
+      margin-bottom: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .overlay-card strong {
+      display: block;
+      font-size: 0.98rem;
+      line-height: 1.35;
+      letter-spacing: -0.03em;
+      transition: color 0.22s ease;
+    }
+
+    .scrubber-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      padding: 0 0.35rem 0.2rem;
+    }
+
+    .scrubber-header {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    #timeline-scrubber,
+    #speed-slider {
+      width: 100%;
+      accent-color: var(--phase-accent);
+      touch-action: pan-y;
+    }
+
+    .scrubber-stops {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.4rem;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .speed-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0 0.35rem 0.2rem;
+    }
+
+    .speed-row label {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .speed-stack {
+      width: min(260px, 100%);
+      display: flex;
+      align-items: center;
+      gap: 0.8rem;
+    }
+
+    #speed-val {
+      min-width: 3.2rem;
+      font-family: var(--font-mono);
+      color: var(--phase-accent);
+      text-align: right;
+    }
+
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .metric-card {
+      padding: 0.95rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(9, 15, 27, 0.6);
+      transition: border-color 0.22s ease, background 0.22s ease;
+    }
+
+    .metric-card span {
+      display: block;
+      margin-bottom: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .metric-card strong {
+      display: block;
+      margin-bottom: 0.35rem;
+      font-size: 1.1rem;
+      line-height: 1.25;
+      letter-spacing: -0.04em;
+      transition: color 0.22s ease;
+    }
+
+    .metric-card small {
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      line-height: 1.5;
+    }
+
+    .data-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .data-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.8rem;
+      padding: 0.8rem 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .data-row:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .data-label {
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .data-value {
+      font-family: var(--font-mono);
+      font-size: 0.86rem;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .unit {
+      margin-left: 0.25rem;
+      color: var(--text-muted);
+      font-size: 0.76rem;
+    }
+
+    .highlight-blue { color: var(--blue); }
+    .highlight-cyan { color: var(--cyan); }
+    .highlight-amber { color: var(--amber); }
+    .highlight-mint { color: var(--mint); }
+    .highlight-rose { color: var(--rose); }
+    .highlight-lilac { color: var(--lilac); }
+
+    .insight-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1.5rem;
+    }
+
+    .info-card {
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .info-card h3 {
+      font-size: 1.2rem;
+      letter-spacing: -0.04em;
+    }
+
+    .reading-list,
+    .band-list {
+      display: grid;
+      gap: 0.8rem;
+    }
+
+    .reading-step,
+    .band-item {
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .reading-step:last-child,
+    .band-item:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+
+    .reading-step strong,
+    .band-item strong {
+      display: block;
+      margin-bottom: 0.35rem;
+      font-size: 0.97rem;
+      letter-spacing: -0.03em;
+    }
+
+    .reading-step p,
+    .band-item p,
+    .info-card .note {
+      color: var(--text-secondary);
+      font-size: 0.94rem;
+      line-height: 1.62;
+    }
+
+    .formula {
+      padding: 0.85rem 1rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: rgba(7, 12, 21, 0.74);
+      color: #d5ebff;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.75;
+      white-space: pre-wrap;
+    }
+
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.85rem;
+      background: linear-gradient(180deg, rgba(6, 9, 17, 0.92), rgba(5, 8, 16, 0.78));
+      backdrop-filter: blur(10px);
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+
+    .loading-overlay.is-hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loading-spinner {
+      width: 3rem;
+      height: 3rem;
+      border-radius: 999px;
+      border: 2px solid rgba(125, 184, 255, 0.16);
+      border-top-color: var(--phase-accent);
+      animation: spin 0.9s linear infinite;
+    }
+
+    .loading-overlay strong {
+      font-size: 1rem;
+      letter-spacing: -0.03em;
+    }
+
+    .loading-overlay span {
+      max-width: 20rem;
+      text-align: center;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+      line-height: 1.55;
+    }
+
+    .scale-ruler {
+      position: absolute;
+      left: 1rem;
+      bottom: 7.2rem;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      pointer-events: none;
+    }
+
+    .scale-ruler-line {
+      display: block;
+      height: 0.55rem;
+      border-left: 2px solid rgba(232, 240, 255, 0.8);
+      border-right: 2px solid rgba(232, 240, 255, 0.8);
+      border-bottom: 2px solid rgba(232, 240, 255, 0.8);
+      border-radius: 0 0 0.45rem 0.45rem;
+      transition: width 0.28s ease;
+    }
+
+    .scale-ruler-label {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .trajectory-tooltip {
+      position: absolute;
+      z-index: 6;
+      min-width: 14rem;
+      max-width: 18rem;
+      padding: 0.75rem 0.85rem;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(148, 184, 232, 0.28);
+      background: rgba(7, 12, 22, 0.92);
+      box-shadow: 0 16px 30px rgba(0, 0, 0, 0.32);
+      backdrop-filter: blur(12px);
+      opacity: 0;
+      transform: translateY(6px);
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .trajectory-tooltip.is-visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .trajectory-tooltip strong {
+      display: block;
+      margin-bottom: 0.32rem;
+      font-size: 0.9rem;
+      letter-spacing: -0.03em;
+    }
+
+    .trajectory-tooltip span {
+      display: block;
+      color: var(--text-secondary);
+      font-size: 0.82rem;
+      line-height: 1.45;
+    }
+
+    .footer-note {
+      padding-top: 0.25rem;
+      text-align: center;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      border-radius: 999px;
+      background: rgba(115, 150, 194, 0.24);
+    }
+
+    @keyframes pulse {
+      0%, 100% {
+        transform: scale(1);
+        box-shadow: 0 0 0 0 rgba(125, 255, 191, 0.35);
+      }
+      50% {
+        transform: scale(1.12);
+        box-shadow: 0 0 0 10px rgba(125, 255, 191, 0);
+      }
+    }
+
+    @keyframes badge-float {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    @keyframes reveal {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @media (max-width: 1280px) {
+      .stage-layout {
+        grid-template-columns: 300px minmax(0, 1fr) 320px;
+      }
+
+      .hero-copy h2 {
+        max-width: 14ch;
+      }
+    }
+
+    @media (max-width: 1100px) {
+      .intro-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .stage-layout {
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "visual"
+          "left"
+          "right";
+      }
+
+      .canvas-shell {
+        min-height: 34rem;
+      }
+
+      .insight-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .page-shell {
+        width: min(100%, calc(100% - 1rem));
+        padding-top: 0.9rem;
+      }
+
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .status-stack {
+        justify-content: flex-start;
+      }
+
+      .hero-copy h2 {
+        max-width: none;
+        font-size: clamp(2.3rem, 10vw, 4rem);
+      }
+
+      .hero-kpis {
+        grid-template-columns: 1fr;
+      }
+
+      .visual-topbar {
+        flex-direction: column;
+      }
+
+      .control-grid {
+        justify-content: flex-start;
+      }
+
+      .canvas-overlay--top {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .canvas-overlay--bottom {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .telemetry-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .scrubber-stops {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        row-gap: 0.55rem;
+      }
+
+      .phase-card {
+        grid-template-columns: auto 1fr;
+      }
+
+      .phase-duration {
+        grid-column: 2;
+      }
+    }
+
+    @media (max-width: 580px) {
+      .page-shell {
+        width: min(100%, calc(100% - 0.75rem));
+      }
+
+      .surface,
+      .canvas-shell {
+        border-radius: 1.2rem;
+      }
+
+      .canvas-shell {
+        min-height: 31rem;
+      }
+
+      .canvas-overlay--bottom {
+        grid-template-columns: 1fr;
+      }
+
+      .canvas-overlay--top {
+        grid-template-columns: 1fr;
+      }
+
+      .scale-ruler {
+        bottom: 4.6rem;
+      }
+
+      .scrubber-header,
+      .speed-row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .speed-stack {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="star-canvas"></canvas>
+
+  <div class="page-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div class="brand-copy">
+          <p>Trajectory Atlas</p>
+          <h1>Artemis II simulation</h1>
+        </div>
+      </div>
+
+      <div class="status-stack">
+        <div class="status-pill">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Model <strong>offline</strong></span>
+        </div>
+        <div class="status-pill">Crewed free-return lunar profile</div>
+        <div class="status-pill">Earth, Moon, and patched-conics views</div>
+      </div>
+    </header>
+
+    <main class="page-main">
+      <section class="intro-grid">
+        <article class="surface hero-copy">
+          <p class="eyebrow">Orbital Mechanics Visualization</p>
+          <h2>Explore a simulated lunar round trip.</h2>
+          <p class="lede">
+            This teaching model uses illustrative orbits and times. It has no connection to flight instruments or recorded mission data.
+            You can scrub through every mission phase, read what the model is doing, and keep simulated readings,
+            reference-frame context, and mission assumptions visible while the trajectory evolves.
+          </p>
+
+          <div class="hero-actions">
+            <button class="action-btn action-btn--primary" id="btn-jump-flyby" type="button">Jump to lunar flyby</button>
+            <button class="action-btn action-btn--ghost" id="btn-reset-hero" type="button">Restart mission</button>
+          </div>
+
+          <div class="hero-kpis">
+            <div class="kpi-card">
+              <span>Current phase</span>
+              <strong id="hero-phase">Launch &amp; HEO Insertion</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Simulation time</span>
+              <strong id="hero-clock">T+ 00:00:00</strong>
+            </div>
+            <div class="kpi-card">
+              <span>Completion</span>
+              <strong id="hero-progress">0.0%</strong>
+            </div>
+          </div>
+        </article>
+
+        <aside class="surface hero-brief">
+          <div class="brief-heading">
+            <div>
+              <p class="eyebrow">Mission brief</p>
+              <h3>Profile at a glance</h3>
+            </div>
+            <div class="brief-badge">Patched-conics model</div>
+          </div>
+
+          <div class="brief-grid">
+            <article class="brief-item">
+              <strong>115 × 44,525 mile HEO</strong>
+              <p>The vehicle first stretches into a highly elliptical Earth orbit before the translunar burn.</p>
+            </article>
+            <article class="brief-item">
+              <strong>384,400 km Earth–Moon baseline</strong>
+              <p>The canvas is scaled around the Earth–Moon geometry, so transfer, flyby, and return all share one frame.</p>
+            </article>
+            <article class="brief-item">
+              <strong>~7,000 km lunar flyby altitude</strong>
+              <p>The model uses a representative altitude of about 7,000 km. Treat the distances and times throughout this view as illustrative.</p>
+            </article>
+            <article class="brief-item">
+              <strong>10.99 km/s entry speed</strong>
+              <p>The return leg closes into an Earth entry corridor with lunar-return velocity conditions.</p>
+            </article>
+          </div>
+        </aside>
+      </section>
+
+      <section class="stage-layout">
+        <aside class="surface stage-column stage-column--left">
+          <div class="section-head">
+            <p class="eyebrow">Phase rail</p>
+            <h3>Model timeline</h3>
+          </div>
+
+          <div class="phase-rail" id="timeline">
+            <button class="phase-card active" type="button" data-phase="0">
+              <span class="phase-index">01</span>
+              <span class="phase-copy">
+                <strong>Launch &amp; HEO Insertion</strong>
+                <small>Build the stretched Earth orbit that sets up an efficient translunar burn.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+            <button class="phase-card" type="button" data-phase="1">
+              <span class="phase-index">02</span>
+              <span class="phase-copy">
+                <strong>Trans-Lunar Injection</strong>
+                <small>Perform the perigee burn that reshapes the parking orbit into a lunar transfer.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+            <button class="phase-card" type="button" data-phase="2">
+              <span class="phase-index">03</span>
+              <span class="phase-copy">
+                <strong>Outbound Coast</strong>
+                <small>Ride the free-return corridor outward while Earth remains the dominant attractor.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+            <button class="phase-card" type="button" data-phase="3">
+              <span class="phase-index">04</span>
+              <span class="phase-copy">
+                <strong>Lunar Flyby</strong>
+                <small>Enter the moon-relative hyperbola and rotate the velocity vector around the lunar encounter.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+            <button class="phase-card" type="button" data-phase="4">
+              <span class="phase-index">05</span>
+              <span class="phase-copy">
+                <strong>Return Coast</strong>
+                <small>Let the free-return path carry Orion back down the inbound red trajectory.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+            <button class="phase-card" type="button" data-phase="5">
+              <span class="phase-index">06</span>
+              <span class="phase-copy">
+                <strong>Earth Re-entry</strong>
+                <small>Close into the atmospheric entry interface as altitude falls and energy spikes.</small>
+              </span>
+              <span class="phase-duration"></span>
+              <span class="phase-progress-track"><span class="phase-progress-fill"></span></span>
+            </button>
+          </div>
+
+          <div class="section-head">
+            <p class="eyebrow">Active phase</p>
+            <h3 id="phase-summary-title">Launch &amp; HEO Insertion</h3>
+          </div>
+
+          <p class="phase-summary-copy" id="phase-summary-copy">
+            Orion spends this opening segment in a highly elliptical Earth orbit so the translunar burn can happen at a favorable geometry and velocity.
+          </p>
+
+          <div class="metadata-grid">
+            <div class="metadata-row">
+              <span>Objective</span>
+              <strong id="phase-objective">Establish the high Earth parking orbit</strong>
+            </div>
+            <div class="metadata-row">
+              <span>Reference</span>
+              <strong id="phase-reference">Earth-centered conic</strong>
+            </div>
+            <div class="metadata-row">
+              <span>Window</span>
+              <strong id="phase-window">T+ 00:00:00 / 37.6 hr</strong>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <p class="eyebrow">Visual legend</p>
+            <h3>What the colors mean</h3>
+          </div>
+
+          <div class="legend-list">
+            <div class="legend-item"><span class="legend-swatch" style="background: #7db8ff;"></span>High Earth orbit geometry</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: #7dffbf;"></span>Outbound translunar transfer</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: #ffc477;"></span>Lunar flyby hyperbola</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: #ff7d8f;"></span>Earth-return free-return arc</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: rgba(220, 220, 220, 0.36);"></span>Moon orbit baseline</div>
+            <div class="legend-item"><span class="legend-swatch" style="background: rgba(255, 230, 120, 0.34);"></span>Lunar sphere of influence</div>
+          </div>
+        </aside>
+
+        <section class="surface stage-visual">
+          <div class="visual-topbar">
+            <div class="phase-callout">
+              <p class="eyebrow" id="phase-kicker">Phase 01</p>
+              <h3 id="phase-name">Launch &amp; HEO Insertion</h3>
+              <p id="phase-subtitle">High-energy Earth orbit setup before translunar injection.</p>
+            </div>
+
+            <div class="control-grid">
+              <button class="control-btn active" id="btn-play" type="button" aria-pressed="true">Pause</button>
+              <button class="control-btn active" id="btn-trail" type="button" aria-pressed="true">Trail</button>
+              <button class="control-btn active" id="btn-labels" type="button" aria-pressed="true">Labels</button>
+              <button class="control-btn active" id="btn-grid" type="button" aria-pressed="true">Grid</button>
+              <button class="control-btn" id="btn-reset" type="button">Reset</button>
+            </div>
+          </div>
+
+          <div class="canvas-shell">
+            <canvas id="orbit-canvas"></canvas>
+
+            <div class="loading-overlay" id="loading-overlay" aria-live="polite">
+              <div class="loading-spinner" aria-hidden="true"></div>
+              <strong>Initializing trajectory atlas</strong>
+              <span>Loading mission geometry, orbital reference curves, and model overlays.</span>
+            </div>
+
+            <div class="canvas-overlay canvas-overlay--top">
+              <div class="overlay-card">
+                <span>Regime</span>
+                <strong id="overlay-regime">High Earth orbit</strong>
+              </div>
+              <div class="overlay-card">
+                <span>Reference body</span>
+                <strong id="overlay-reference">Earth</strong>
+              </div>
+              <div class="overlay-card">
+                <span>Phase progress</span>
+                <strong id="overlay-progress">0.0%</strong>
+              </div>
+              <div class="overlay-card">
+                <span>View scale</span>
+                <strong id="overlay-view">Earth system / 1.0x</strong>
+              </div>
+            </div>
+
+            <div class="canvas-overlay canvas-overlay--bottom">
+              <div class="overlay-card">
+                <span>Earth range</span>
+                <strong id="overlay-earth-range">0 km</strong>
+              </div>
+              <div class="overlay-card">
+                <span>Moon range</span>
+                <strong id="overlay-moon-range">0 km</strong>
+              </div>
+              <div class="overlay-card">
+                <span>Speed</span>
+                <strong id="overlay-speed">0 m/s</strong>
+              </div>
+              <div class="overlay-card">
+                <span>Reference altitude</span>
+                <strong id="overlay-altitude">0 km</strong>
+              </div>
+            </div>
+
+            <div class="scale-ruler" aria-hidden="true">
+              <span class="scale-ruler-line" id="scale-ruler-line"></span>
+              <span class="scale-ruler-label" id="scale-ruler-label">100,000 km</span>
+            </div>
+
+            <div class="trajectory-tooltip" id="trajectory-tooltip" hidden>
+              <strong id="tooltip-title">Trajectory segment</strong>
+              <span id="tooltip-body">Altitude and speed</span>
+            </div>
+          </div>
+
+          <div class="scrubber-wrap">
+            <div class="scrubber-header">
+              <span>Mission scrubber</span>
+              <span id="scrubber-readout">T+ 00:00:00</span>
+            </div>
+            <input
+              type="range"
+              id="timeline-scrubber"
+              min="0"
+              max="1000"
+              step="1"
+              value="0"
+              aria-label="Model timeline scrubber"
+            >
+            <div class="scrubber-stops">
+              <span>Liftoff</span>
+              <span>TLI</span>
+              <span>Outbound</span>
+              <span>Flyby</span>
+              <span>Return</span>
+              <span>Entry</span>
+            </div>
+          </div>
+
+          <div class="speed-row">
+            <label for="speed-slider">Playback rate</label>
+            <div class="speed-stack">
+              <div id="speed-val">1.0x</div>
+              <input
+                type="range"
+                id="speed-slider"
+                min="0.1"
+                max="10"
+                step="0.1"
+                value="1"
+                aria-label="Playback speed"
+              >
+            </div>
+          </div>
+        </section>
+
+        <aside class="surface stage-column stage-column--right">
+          <div class="section-head">
+            <p class="eyebrow">Simulation</p>
+            <h3>Modeled vehicle state</h3>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="metric-card">
+              <span>Earth range</span>
+              <strong id="metric-earth-range">0 km</strong>
+              <small>Distance from Earth center in the global visualization frame.</small>
+            </div>
+            <div class="metric-card">
+              <span>Moon range</span>
+              <strong id="metric-moon-range">0 km</strong>
+              <small>Distance from the current Moon position on its simplified orbit.</small>
+            </div>
+            <div class="metric-card">
+              <span>Speed</span>
+              <strong id="metric-speed">0 m/s</strong>
+              <small>Magnitude of inertial velocity, or lunar flyby speed during the hyperbola.</small>
+            </div>
+            <div class="metric-card">
+              <span>Reference altitude</span>
+              <strong id="metric-altitude">0 km</strong>
+              <small>Altitude above Earth or Moon depending on the active phase.</small>
+            </div>
+            <div class="metric-card">
+              <span>Phase progress</span>
+              <strong id="metric-phase-progress">0.0%</strong>
+              <small>Normalized progress within the currently active mission segment.</small>
+            </div>
+            <div class="metric-card">
+              <span>Current regime</span>
+              <strong id="metric-regime">High Earth orbit</strong>
+              <small>The guidance context that best describes the active portion of the path.</small>
+            </div>
+            <div class="metric-card">
+              <span>True anomaly</span>
+              <strong id="metric-true-anomaly">0.00°</strong>
+              <small>Angular position along the active conic section.</small>
+            </div>
+            <div class="metric-card">
+              <span>Mean anomaly</span>
+              <strong id="metric-mean-anomaly">0.00°</strong>
+              <small>Kepler state variable solved with the Newton-Raphson routine.</small>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <p class="eyebrow">Orbital snapshot</p>
+            <h3>Key mission numbers</h3>
+          </div>
+
+          <div class="data-block">
+            <div class="data-row">
+              <span class="data-label">HEO semi-major axis</span>
+              <span class="data-value highlight-blue">42,292<span class="unit">km</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">HEO eccentricity</span>
+              <span class="data-value highlight-cyan">0.8450</span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Model TLI lower bound</span>
+              <span class="data-value highlight-amber">343.1<span class="unit">m/s</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Representative flyby alt.</span>
+              <span class="data-value highlight-amber">7,000<span class="unit">km</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Moon SOI</span>
+              <span class="data-value highlight-lilac">66,170<span class="unit">km</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Flyby turn angle</span>
+              <span class="data-value highlight-rose">53.22<span class="unit">°</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Entry speed</span>
+              <span class="data-value highlight-rose">10,990<span class="unit">m/s</span></span>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <p class="eyebrow">Constants</p>
+            <h3>Reference values</h3>
+          </div>
+
+          <div class="data-block">
+            <div class="data-row">
+              <span class="data-label">μ Earth</span>
+              <span class="data-value">3.986 × 10¹⁴<span class="unit">m³/s²</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">μ Moon</span>
+              <span class="data-value">4.905 × 10¹²<span class="unit">m³/s²</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">R Earth</span>
+              <span class="data-value">6,371<span class="unit">km</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">R Moon</span>
+              <span class="data-value">1,737<span class="unit">km</span></span>
+            </div>
+            <div class="data-row">
+              <span class="data-label">Earth–Moon baseline</span>
+              <span class="data-value">384,400<span class="unit">km</span></span>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="insight-grid">
+        <article class="surface info-card">
+          <p class="eyebrow">Reading guide</p>
+          <h3>How to interpret the visualization</h3>
+
+          <div class="reading-list">
+            <div class="reading-step">
+              <strong>Start with the phase rail</strong>
+              <p>Each phase button jumps to a clean point in the mission so you can compare how the orbit family changes between launch, transfer, flyby, and return.</p>
+            </div>
+            <div class="reading-step">
+              <strong>Use the scrubber for geometry</strong>
+              <p>The timeline scrubber makes the lunar encounter easier to study than raw playback, especially when the active reference body switches from Earth to Moon.</p>
+            </div>
+            <div class="reading-step">
+              <strong>Keep model outputs in view</strong>
+              <p>Earth range, Moon range, speed, and reference altitude stay synchronized with the canvas so the motion is grounded in concrete mission numbers.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="surface info-card">
+          <p class="eyebrow">Trajectory architecture</p>
+          <h3>What the flight path is doing</h3>
+
+          <div class="band-list">
+            <div class="band-item">
+              <strong>1. High Earth orbit staging</strong>
+              <p>The blue ellipse represents a stretched Earth orbit that builds energy before translunar injection. It is still fully Earth-bound.</p>
+            </div>
+            <div class="band-item">
+              <strong>2. Translunar transfer and coast</strong>
+              <p>The mint trajectory is the outward free-return path. It expands from perigee toward lunar distance while the spacecraft slows approaching apogee.</p>
+            </div>
+            <div class="band-item">
+              <strong>3. Lunar turn and inbound return</strong>
+              <p>The amber hyperbola approximates the moon-relative flyby, and the rose ellipse shows the Earth-return corridor that closes back into atmospheric entry.</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="surface info-card">
+          <p class="eyebrow">Model assumptions</p>
+          <h3>What this dashboard simplifies</h3>
+
+          <div class="formula">
+            v = sqrt(mu * (2 / r - 1 / a))
+            M = E - e sin(E)
+            r_soi = a * (m_secondary / m_primary)^(2/5)
+          </div>
+
+          <p class="note">
+            The visualization uses simple two-body conics for the Earth-centered segments and a separate hyperbolic approximation during the lunar flyby.
+            That makes it good for mission intuition, but it does not attempt a full n-body trajectory reconstruction or guidance-quality ephemeris.
+          </p>
+        </article>
+      </section>
+
+      <div class="footer-note">Independent educational simulation. All T+ readouts show elapsed model time.</div>
+    </main>
+  </div>
+
+  <script>
+    (function initStars() {
+      const starCanvas = document.getElementById("star-canvas");
+      const starCtx = starCanvas.getContext("2d");
+      const stars = Array.from({ length: 420 }, () => ({
+        x: Math.random(),
+        y: Math.random(),
+        radius: Math.random() * 1.4 + 0.25,
+        alpha: Math.random() * 0.55 + 0.18,
+        speed: Math.random() * 0.018 + 0.004
+      }));
+
+      function resizeStars() {
+        starCanvas.width = window.innerWidth;
+        starCanvas.height = window.innerHeight;
+      }
+
+      resizeStars();
+      window.addEventListener("resize", resizeStars);
+
+      (function frame(time) {
+        starCtx.clearRect(0, 0, starCanvas.width, starCanvas.height);
+        stars.forEach(star => {
+          const x = star.x * starCanvas.width;
+          const y = star.y * starCanvas.height;
+          const twinkle = star.alpha + 0.2 * Math.sin(time * star.speed);
+          starCtx.beginPath();
+          starCtx.arc(x, y, star.radius, 0, Math.PI * 2);
+          starCtx.fillStyle = `rgba(218, 230, 255, ${twinkle})`;
+          starCtx.fill();
+        });
+        requestAnimationFrame(frame);
+      })(0);
+    })();
+
+    const MU_EARTH = 3.986004418e14;
+    const MU_MOON = 4.9048695e12;
+    const R_EARTH = 6_371_000;
+    const R_MOON = 1_737_400;
+    const EARTH_MOON_DIST = 384_400_000;
+    const SAFE_EPSILON = 1e-9;
+    const FLYBY_ALTITUDE = 7_000_000;
+    const REFERENCE_TLI_DV = 860;
+
+    function clamp(value, lower, upper) {
+      return Math.max(lower, Math.min(upper, value));
+    }
+
+    function saturate(value) {
+      return clamp(value, 0, 1);
+    }
+
+    function lerp(start, end, t) {
+      return start + (end - start) * t;
+    }
+
+    function smoothstep01(value) {
+      const t = saturate(value);
+      return t * t * (3 - 2 * t);
+    }
+
+    function safeSqrt(value) {
+      return Math.sqrt(Math.max(0, value));
+    }
+
+    function wrapAngle(angle) {
+      return ((angle + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    }
+
+    function normalizeVector(x, y, fallbackX = 1, fallbackY = 0) {
+      const length = Math.hypot(x, y);
+      if (length < SAFE_EPSILON) {
+        const fallbackLength = Math.hypot(fallbackX, fallbackY) || 1;
+        return { x: fallbackX / fallbackLength, y: fallbackY / fallbackLength };
+      }
+
+      return { x: x / length, y: y / length };
+    }
+
+    function visViva(mu, r, a) {
+      if (mu <= 0 || r <= 0 || Math.abs(a) < SAFE_EPSILON) return 0;
+      const radicand = mu * (2 / r - 1 / a);
+      if (radicand < -1e-8) return 0;
+      return safeSqrt(radicand);
+    }
+
+    function solveKeplerElliptic(M, e, tol = 1e-12, maxIter = 60) {
+      const ecc = clamp(e, 0, 0.999999999999);
+      let wrapped = wrapAngle(M);
+      let E = ecc < 0.8 ? wrapped : Math.PI;
+
+      for (let i = 0; i < maxIter; i += 1) {
+        const f = E - ecc * Math.sin(E) - wrapped;
+        let fp = 1 - ecc * Math.cos(E);
+        if (Math.abs(fp) < 1e-10) fp = fp >= 0 ? 1e-10 : -1e-10;
+        const dE = -f / fp;
+        E += dE;
+        if (!Number.isFinite(E)) return wrapped;
+        if (Math.abs(dE) < tol) return E;
+      }
+
+      return E;
+    }
+
+    function trueAnomalyFromE(E, e) {
+      const ecc = clamp(e, 0, 0.999999999999);
+      const y = safeSqrt(1 - ecc * ecc) * Math.sin(E);
+      const x = Math.cos(E) - ecc;
+      return Math.atan2(y, x);
+    }
+
+    function orbitalState(mu, a, e, omega, M0, t0, t) {
+      if (a <= 0 || e >= 1) {
+        return { x: 0, y: 0, vx: 0, vy: 0, r: 0, nu: 0, M: 0, E: 0 };
+      }
+
+      const n = safeSqrt(mu / (a * a * a));
+      const M = M0 + n * (t - t0);
+      const E = solveKeplerElliptic(M, e);
+      const nu = trueAnomalyFromE(E, e);
+      const r = a * (1 - e * Math.cos(E));
+      const xPf = r * Math.cos(nu);
+      const yPf = r * Math.sin(nu);
+      const h = safeSqrt(mu * a * (1 - e * e));
+      const vxPf = h > SAFE_EPSILON ? -(mu / h) * Math.sin(nu) : 0;
+      const vyPf = h > SAFE_EPSILON ? (mu / h) * (e + Math.cos(nu)) : 0;
+      const c = Math.cos(omega);
+      const s = Math.sin(omega);
+
+      return {
+        x: c * xPf - s * yPf,
+        y: s * xPf + c * yPf,
+        vx: c * vxPf - s * vyPf,
+        vy: s * vxPf + c * vyPf,
+        r,
+        nu,
+        M: wrapAngle(M),
+        E
+      };
+    }
+
+    function hyperbolicStateRelative(mu, rp, e, omega, nu) {
+      const p = rp * (1 + e);
+      const denom = Math.max(SAFE_EPSILON, 1 + e * Math.cos(nu));
+      const r = p / denom;
+      const xPf = r * Math.cos(nu);
+      const yPf = r * Math.sin(nu);
+      const h = safeSqrt(mu * p);
+      const vxPf = h > SAFE_EPSILON ? -(mu / h) * Math.sin(nu) : 0;
+      const vyPf = h > SAFE_EPSILON ? (mu / h) * (e + Math.cos(nu)) : 0;
+      const c = Math.cos(omega);
+      const s = Math.sin(omega);
+
+      return {
+        x: c * xPf - s * yPf,
+        y: s * xPf + c * yPf,
+        vx: c * vxPf - s * vyPf,
+        vy: s * vxPf + c * vyPf,
+        r,
+        nu,
+        M: 0,
+        E: 0
+      };
+    }
+
+    function cubicBezierPoint(p0, p1, p2, p3, t) {
+      const mt = 1 - t;
+      const mt2 = mt * mt;
+      const t2 = t * t;
+      return {
+        x: mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+        y: mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y
+      };
+    }
+
+    function cubicBezierTangent(p0, p1, p2, p3, t) {
+      const mt = 1 - t;
+      return {
+        x: 3 * mt * mt * (p1.x - p0.x) + 6 * mt * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x),
+        y: 3 * mt * mt * (p1.y - p0.y) + 6 * mt * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y)
+      };
+    }
+
+    function buildBezierPath(startState, endState, startScale, endScale) {
+      const startDir = normalizeVector(startState.vx, startState.vy, 0, 1);
+      const endDir = normalizeVector(endState.vx, endState.vy, -1, 0);
+
+      return {
+        p0: { x: startState.x, y: startState.y },
+        p1: { x: startState.x + startDir.x * startScale, y: startState.y + startDir.y * startScale },
+        p2: { x: endState.x - endDir.x * endScale, y: endState.y - endDir.y * endScale },
+        p3: { x: endState.x, y: endState.y }
+      };
+    }
+
+    function evaluateBezierPath(path, t, approximateSpeed, body, phase) {
+      const clamped = smoothstep01(t);
+      const point = cubicBezierPoint(path.p0, path.p1, path.p2, path.p3, clamped);
+      const tangent = cubicBezierTangent(path.p0, path.p1, path.p2, path.p3, clamped);
+      const direction = normalizeVector(tangent.x, tangent.y, 1, 0);
+      const radius = Math.hypot(point.x, point.y);
+      const speed = approximateSpeed(radius, clamped);
+
+      return {
+        x: point.x,
+        y: point.y,
+        vx: direction.x * speed,
+        vy: direction.y * speed,
+        r: radius,
+        nu: 0,
+        M: 0,
+        E: 0,
+        phase,
+        body,
+        speed
+      };
+    }
+
+    function blendStates(a, b, t) {
+      const alpha = smoothstep01(t);
+      const speedA = Math.hypot(a.vx || 0, a.vy || 0) || a.speed || 0;
+      const speedB = Math.hypot(b.vx || 0, b.vy || 0) || b.speed || 0;
+
+      return {
+        x: lerp(a.x, b.x, alpha),
+        y: lerp(a.y, b.y, alpha),
+        vx: lerp(a.vx || 0, b.vx || 0, alpha),
+        vy: lerp(a.vy || 0, b.vy || 0, alpha),
+        r: lerp(a.r || 0, b.r || 0, alpha),
+        nu: lerp(a.nu || 0, b.nu || 0, alpha),
+        M: lerp(a.M || 0, b.M || 0, alpha),
+        E: lerp(a.E || 0, b.E || 0, alpha),
+        phase: alpha < 0.5 ? a.phase : b.phase,
+        body: alpha < 0.5 ? a.body : b.body,
+        speed: lerp(speedA, speedB, alpha)
+      };
+    }
+
+    function hexToRgb(hex) {
+      const normalized = hex.replace("#", "");
+      const full = normalized.length === 3
+        ? normalized.split("").map(char => char + char).join("")
+        : normalized;
+      const value = Number.parseInt(full, 16);
+      return {
+        r: (value >> 16) & 255,
+        g: (value >> 8) & 255,
+        b: value & 255
+      };
+    }
+
+    function rgba(hex, alpha) {
+      const { r, g, b } = hexToRgb(hex);
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+
+    const perigeeAlt = 115 * 1609.344;
+    const apogeeAlt = 44_525 * 1609.344;
+    const rpHEO = R_EARTH + perigeeAlt;
+    const raHEO = R_EARTH + apogeeAlt;
+    const aHEO = 0.5 * (rpHEO + raHEO);
+    const eHEO = (raHEO - rpHEO) / (raHEO + rpHEO);
+    const periodHEO = 2 * Math.PI * Math.sqrt(aHEO ** 3 / MU_EARTH);
+
+    const aTransfer = 0.5 * (rpHEO + EARTH_MOON_DIST);
+    const eTransfer = (EARTH_MOON_DIST - rpHEO) / (EARTH_MOON_DIST + rpHEO);
+    const periodTransfer = 2 * Math.PI * Math.sqrt(aTransfer ** 3 / MU_EARTH);
+    const transferHalfTime = periodTransfer / 2;
+
+    const rpReturn = R_EARTH + 120_000;
+    const aReturn = 0.5 * (rpReturn + EARTH_MOON_DIST);
+    const eReturn = (EARTH_MOON_DIST - rpReturn) / (EARTH_MOON_DIST + rpReturn);
+    const periodReturn = 2 * Math.PI * Math.sqrt(aReturn ** 3 / MU_EARTH);
+    const returnHalfTime = periodReturn / 2;
+
+    const SOI_MOON = EARTH_MOON_DIST * (7.342e22 / 5.972e24) ** 0.4;
+    const vMoonOrbital = Math.sqrt(MU_EARTH / EARTH_MOON_DIST);
+    const vScAtMoon = visViva(MU_EARTH, EARTH_MOON_DIST, aTransfer);
+    const vInfinity = Math.max(0, Math.abs(vScAtMoon - vMoonOrbital));
+    const flybyRp = R_MOON + FLYBY_ALTITUDE;
+    const flybyE = 1 + (flybyRp * vInfinity * vInfinity) / MU_MOON;
+    const turnAngle = 2 * Math.asin(clamp(1 / flybyE, -1, 1));
+    const flybySemiLatusRectum = flybyRp * (1 + flybyE);
+    const nuSOI = Math.acos(clamp((flybySemiLatusRectum / SOI_MOON - 1) / flybyE, -1, 1));
+    const entrySpeed = visViva(MU_EARTH, rpReturn, aReturn);
+
+    const HOURS = 3600;
+    const PHASE_DETAILS = [
+      {
+        subtitle: "High-energy Earth orbit setup before translunar injection.",
+        summary: "Orion spends its opening mission day in Earth orbit and a high Earth staging profile before translunar injection commits the spacecraft to the free-return corridor.",
+        objective: "Complete the Earth-orbit staging sequence",
+        reference: "Earth-centered conic",
+        regime: "High Earth orbit",
+        accent: "#7db8ff",
+        view: "Earth focus"
+      },
+      {
+        subtitle: "The TLI burn raises departure energy and sends Orion out of Earth orbit.",
+        summary: "This model shows the translunar injection as a short perigee maneuver. The simple two-body lower bound is about 0.34 km/s here, while mission-like crewed TLI reporting is closer to the 0.8-0.9 km/s class.",
+        objective: "Accelerate from the staged orbit onto the lunar corridor",
+        reference: "Perigee departure burn",
+        regime: "Injection maneuver",
+        accent: "#73eaff",
+        view: "Departure focus"
+      },
+      {
+        subtitle: "The outbound trajectory heads toward the Moon while the Moon continues moving around Earth.",
+        summary: "This segment follows a smoothed Earth-to-SOI transfer path timed so the moving Moon is actually at the encounter point when Orion arrives, eliminating the previous static-body mismatch.",
+        objective: "Reach the lunar sphere of influence smoothly",
+        reference: "Earth-dominant transfer path",
+        regime: "Outbound coast",
+        accent: "#7dffbf",
+        view: "Outbound corridor"
+      },
+      {
+        subtitle: "A moon-relative hyperbola models the gravity-assist swing around the far side.",
+        summary: "For this exercise the Moon encounter uses a representative altitude of about 7,000 km and a six-hour flyby window.",
+        objective: "Rotate the velocity vector with lunar gravity",
+        reference: "Moon-relative hyperbola",
+        regime: "Lunar flyby",
+        accent: "#ffc477",
+        view: "Lunar encounter"
+      },
+      {
+        subtitle: "The free-return path bends back toward Earth after the moon-relative exit.",
+        summary: "The outbound and inbound paths now share matched boundary states at the Moon's sphere of influence, so the return leg no longer snaps or drifts off into open space.",
+        objective: "Exit lunar SOI and fall back toward Earth",
+        reference: "Inbound Earth-return corridor",
+        regime: "Return coast",
+        accent: "#ff7d8f",
+        view: "Return corridor"
+      },
+      {
+        subtitle: "The final entry corridor compresses the last arc toward the 120 km interface.",
+        summary: "This last segment follows the end of the Earth-return ellipse and closes back into Earth instead of flying away, producing the expected ~11.0 km/s lunar-return entry class.",
+        objective: "Reach the atmospheric entry interface",
+        reference: "Earth entry corridor",
+        regime: "Entry approach",
+        accent: "#bcaeff",
+        view: "Entry focus"
+      }
+    ];
+
+    const MISSION_PHASES = [
+      { name: "Launch & HEO Insertion", duration: 24 * HOURS },
+      { name: "Trans-Lunar Injection", duration: 1 * HOURS },
+      { name: "Outbound Coast", duration: 91 * HOURS },
+      { name: "Lunar Flyby", duration: 6 * HOURS },
+      { name: "Return Coast", duration: 112 * HOURS },
+      { name: "Earth Re-entry", duration: 6 * HOURS }
+    ];
+
+    let cumulativeDuration = 0;
+    MISSION_PHASES.forEach((phase, index) => {
+      phase.start = cumulativeDuration;
+      phase.end = cumulativeDuration + phase.duration;
+      phase.detail = PHASE_DETAILS[index];
+      cumulativeDuration = phase.end;
+    });
+    const totalDuration = cumulativeDuration;
+
+    const moonOmega = Math.sqrt(MU_EARTH / (EARTH_MOON_DIST ** 3));
+    const closestApproachTime = MISSION_PHASES[3].start + MISSION_PHASES[3].duration * 0.5;
+    const moonPhase0 = Math.PI - moonOmega * closestApproachTime;
+    const RETURN_ENTRY_START_FRACTION = 0.97;
+
+    function getMoonState(t) {
+      const angle = moonPhase0 + moonOmega * t;
+      return {
+        x: EARTH_MOON_DIST * Math.cos(angle),
+        y: EARTH_MOON_DIST * Math.sin(angle),
+        vx: -EARTH_MOON_DIST * moonOmega * Math.sin(angle),
+        vy: EARTH_MOON_DIST * moonOmega * Math.cos(angle),
+        angle
+      };
+    }
+
+    function getFlybyBoundaryState(time, entering) {
+      const moon = getMoonState(time);
+      const omega = moon.angle + Math.PI;
+      const relativeState = hyperbolicStateRelative(MU_MOON, flybyRp, flybyE, omega, entering ? -nuSOI : nuSOI);
+      const inertialSpeed = Math.hypot(relativeState.vx + moon.vx, relativeState.vy + moon.vy);
+
+      return {
+        x: moon.x + relativeState.x,
+        y: moon.y + relativeState.y,
+        vx: relativeState.vx + moon.vx,
+        vy: relativeState.vy + moon.vy,
+        r: relativeState.r,
+        nu: relativeState.nu,
+        M: 0,
+        E: 0,
+        phase: entering ? 2 : 4,
+        body: entering ? "earth" : "earth",
+        speed: inertialSpeed,
+        inertialSpeed
+      };
+    }
+
+    const heoPerigeeState = { ...orbitalState(MU_EARTH, aHEO, eHEO, 0, 0, 0, periodHEO), phase: 0, body: "earth" };
+    const transferDepartureState = { ...orbitalState(MU_EARTH, aTransfer, eTransfer, 0, 0, 0, 0), phase: 1, body: "earth" };
+    const flybyEntryState = getFlybyBoundaryState(MISSION_PHASES[3].start, true);
+    const flybyExitState = getFlybyBoundaryState(MISSION_PHASES[3].end, false);
+    const entryPhaseStartState = {
+      ...orbitalState(MU_EARTH, aReturn, eReturn, 0, Math.PI, 0, returnHalfTime * RETURN_ENTRY_START_FRACTION),
+      phase: 5,
+      body: "earth"
+    };
+
+    const outboundPath = buildBezierPath(transferDepartureState, flybyEntryState, EARTH_MOON_DIST * 0.16, EARTH_MOON_DIST * 0.14);
+    const returnPath = buildBezierPath(flybyExitState, entryPhaseStartState, EARTH_MOON_DIST * 0.14, EARTH_MOON_DIST * 0.24);
+
+    function getPhaseAtTime(t) {
+      const clampedTime = Math.max(0, Math.min(t, totalDuration - 0.001));
+      for (let i = 0; i < MISSION_PHASES.length; i += 1) {
+        const phase = MISSION_PHASES[i];
+        if (clampedTime < phase.end) {
+          return {
+            index: i,
+            localTime: clampedTime - phase.start,
+            phase
+          };
+        }
+      }
+
+      return {
+        index: MISSION_PHASES.length - 1,
+        localTime: MISSION_PHASES[MISSION_PHASES.length - 1].duration,
+        phase: MISSION_PHASES[MISSION_PHASES.length - 1]
+      };
+    }
+
+    function getFlybyState(t, phaseProgress) {
+      const moon = getMoonState(t);
+      const omega = moon.angle + Math.PI;
+      const nu = lerp(-nuSOI, nuSOI, smoothstep01(phaseProgress));
+      const relativeState = hyperbolicStateRelative(MU_MOON, flybyRp, flybyE, omega, nu);
+      const velocityX = relativeState.vx + moon.vx;
+      const velocityY = relativeState.vy + moon.vy;
+      const inertialSpeed = Math.hypot(velocityX, velocityY);
+      const relativeSpeed = Math.hypot(relativeState.vx, relativeState.vy);
+
+      return {
+        x: moon.x + relativeState.x,
+        y: moon.y + relativeState.y,
+        vx: velocityX,
+        vy: velocityY,
+        r: relativeState.r,
+        nu,
+        M: 0,
+        E: 0,
+        phase: 3,
+        body: "moon",
+        speed: relativeSpeed,
+        inertialSpeed
+      };
+    }
+
+    function getSpacecraftState(t) {
+      const { index, localTime, phase } = getPhaseAtTime(t);
+      const phaseProgress = saturate(localTime / phase.duration);
+
+      if (index === 0) {
+        const heoTime = lerp(0, periodHEO, smoothstep01(phaseProgress));
+        return { ...orbitalState(MU_EARTH, aHEO, eHEO, 0, 0, 0, heoTime), phase: index, body: "earth" };
+      }
+
+      if (index === 1) {
+        return blendStates(heoPerigeeState, transferDepartureState, phaseProgress);
+      }
+
+      if (index === 2) {
+        return evaluateBezierPath(
+          outboundPath,
+          phaseProgress,
+          radius => visViva(MU_EARTH, Math.max(radius, rpHEO), aTransfer),
+          "earth",
+          index
+        );
+      }
+
+      if (index === 3) {
+        return getFlybyState(t, phaseProgress);
+      }
+
+      if (index === 4) {
+        return evaluateBezierPath(
+          returnPath,
+          phaseProgress,
+          radius => visViva(MU_EARTH, Math.max(radius, rpReturn), aReturn),
+          "earth",
+          index
+        );
+      }
+
+      const returnTime = lerp(RETURN_ENTRY_START_FRACTION, 1, smoothstep01(phaseProgress)) * returnHalfTime;
+      return { ...orbitalState(MU_EARTH, aReturn, eReturn, 0, Math.PI, 0, returnTime), phase: index, body: "earth" };
+    }
+
+    function sampleBezierPath(path, samples, label, body, speedFn) {
+      const result = [];
+      for (let i = 0; i <= samples; i += 1) {
+        const t = i / samples;
+        const point = cubicBezierPoint(path.p0, path.p1, path.p2, path.p3, t);
+        const tangent = cubicBezierTangent(path.p0, path.p1, path.p2, path.p3, t);
+        const direction = normalizeVector(tangent.x, tangent.y);
+        const radius = Math.hypot(point.x, point.y);
+        result.push({
+          x: point.x,
+          y: point.y,
+          vx: direction.x * speedFn(radius),
+          vy: direction.y * speedFn(radius),
+          label,
+          body
+        });
+      }
+      return result;
+    }
+
+    function sampleEllipticOrbit(a, e, omega, label, body, period, samples) {
+      const result = [];
+      for (let i = 0; i <= samples; i += 1) {
+        const state = orbitalState(MU_EARTH, a, e, omega, 0, 0, (period * i) / samples);
+        result.push({ ...state, label, body });
+      }
+      return result;
+    }
+
+    function sampleEntrySegment(samples) {
+      const result = [];
+      for (let i = 0; i <= samples; i += 1) {
+        const progress = i / samples;
+        const returnTime = lerp(RETURN_ENTRY_START_FRACTION, 1, progress) * returnHalfTime;
+        result.push({ ...orbitalState(MU_EARTH, aReturn, eReturn, 0, Math.PI, 0, returnTime), label: "Entry corridor", body: "earth" });
+      }
+      return result;
+    }
+
+    const heoReferenceSamples = sampleEllipticOrbit(aHEO, eHEO, 0, "High Earth orbit", "earth", periodHEO, 160);
+    const outboundReferenceSamples = sampleBezierPath(outboundPath, 120, "Outbound transfer", "earth", radius => visViva(MU_EARTH, Math.max(radius, rpHEO), aTransfer));
+    const returnReferenceSamples = sampleBezierPath(returnPath, 120, "Return corridor", "earth", radius => visViva(MU_EARTH, Math.max(radius, rpReturn), aReturn));
+    const entryReferenceSamples = sampleEntrySegment(64);
+
+    const canvas = document.getElementById("orbit-canvas");
+    const ctx = canvas.getContext("2d");
+
+    const ui = {
+      btnPlay: document.getElementById("btn-play"),
+      btnTrail: document.getElementById("btn-trail"),
+      btnLabels: document.getElementById("btn-labels"),
+      btnGrid: document.getElementById("btn-grid"),
+      btnReset: document.getElementById("btn-reset"),
+      btnJumpFlyby: document.getElementById("btn-jump-flyby"),
+      btnResetHero: document.getElementById("btn-reset-hero"),
+      speedSlider: document.getElementById("speed-slider"),
+      speedVal: document.getElementById("speed-val"),
+      timelineScrubber: document.getElementById("timeline-scrubber"),
+      phaseCards: Array.from(document.querySelectorAll(".phase-card")),
+      heroPhase: document.getElementById("hero-phase"),
+      heroClock: document.getElementById("hero-clock"),
+      heroProgress: document.getElementById("hero-progress"),
+      phaseKicker: document.getElementById("phase-kicker"),
+      phaseName: document.getElementById("phase-name"),
+      phaseSubtitle: document.getElementById("phase-subtitle"),
+      phaseSummaryTitle: document.getElementById("phase-summary-title"),
+      phaseSummaryCopy: document.getElementById("phase-summary-copy"),
+      phaseObjective: document.getElementById("phase-objective"),
+      phaseReference: document.getElementById("phase-reference"),
+      phaseWindow: document.getElementById("phase-window"),
+      overlayRegime: document.getElementById("overlay-regime"),
+      overlayReference: document.getElementById("overlay-reference"),
+      overlayProgress: document.getElementById("overlay-progress"),
+      overlayEarthRange: document.getElementById("overlay-earth-range"),
+      overlayMoonRange: document.getElementById("overlay-moon-range"),
+      overlaySpeed: document.getElementById("overlay-speed"),
+      overlayAltitude: document.getElementById("overlay-altitude"),
+      overlayView: document.getElementById("overlay-view"),
+      scrubberReadout: document.getElementById("scrubber-readout"),
+      metricEarthRange: document.getElementById("metric-earth-range"),
+      metricMoonRange: document.getElementById("metric-moon-range"),
+      metricSpeed: document.getElementById("metric-speed"),
+      metricAltitude: document.getElementById("metric-altitude"),
+      metricPhaseProgress: document.getElementById("metric-phase-progress"),
+      metricRegime: document.getElementById("metric-regime"),
+      metricTrueAnomaly: document.getElementById("metric-true-anomaly"),
+      metricMeanAnomaly: document.getElementById("metric-mean-anomaly"),
+      loadingOverlay: document.getElementById("loading-overlay"),
+      trajectoryTooltip: document.getElementById("trajectory-tooltip"),
+      tooltipTitle: document.getElementById("tooltip-title"),
+      tooltipBody: document.getElementById("tooltip-body"),
+      scaleRulerLine: document.getElementById("scale-ruler-line"),
+      scaleRulerLabel: document.getElementById("scale-ruler-label")
+    };
+
+    let W = 0;
+    let H = 0;
+    let cx = 0;
+    let cy = 0;
+    let baseScale = 0;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const viewState = {
+      centerX: 0,
+      centerY: 0,
+      zoom: 1,
+      label: "Earth system"
+    };
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+      W = canvas.width;
+      H = canvas.height;
+      cx = W / 2;
+      cy = H / 2;
+      baseScale = Math.min(W, H) / (EARTH_MOON_DIST * 2.38);
+    }
+
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    function worldScale() {
+      return baseScale * viewState.zoom;
+    }
+
+    function toScreen(x, y) {
+      const scale = worldScale();
+      return [cx + (x - viewState.centerX) * scale, cy - (y - viewState.centerY) * scale];
+    }
+
+    function drawGlowCircle(x, y, radius, color, glowRadius) {
+      const [sx, sy] = toScreen(x, y);
+      const rPx = Math.max(1.5, radius * worldScale());
+      const gradient = ctx.createRadialGradient(sx, sy, rPx * 0.3, sx, sy, rPx + glowRadius);
+      gradient.addColorStop(0, color);
+      gradient.addColorStop(0.55, color.replace(")", ", 0.28)").replace("rgb", "rgba"));
+      gradient.addColorStop(1, "transparent");
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, rPx + glowRadius, 0, Math.PI * 2);
+      ctx.fillStyle = gradient;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(sx, sy, rPx, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+
+    function drawLabel(text, x, y, color = "#d0def1", offsetX = 0, offsetY = -14) {
+      if (!showLabels) return;
+      const [sx, sy] = toScreen(x, y);
+      ctx.font = `${11 * dpr}px "Space Grotesk", sans-serif`;
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.fillText(text, sx + offsetX, sy + offsetY * dpr);
+    }
+
+    function drawDistanceLine(x1, y1, x2, y2, label, color = "rgba(125, 163, 214, 0.16)") {
+      if (!showLabels) return;
+      const [sx1, sy1] = toScreen(x1, y1);
+      const [sx2, sy2] = toScreen(x2, y2);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx2, sy2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1 * dpr;
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const mx = (sx1 + sx2) / 2;
+      const my = (sy1 + sy2) / 2;
+      ctx.font = `${10 * dpr}px "IBM Plex Mono", monospace`;
+      ctx.fillStyle = "rgba(133, 152, 184, 0.82)";
+      ctx.textAlign = "center";
+      ctx.fillText(label, mx, my - 8 * dpr);
+    }
+
+    function drawGrid() {
+      if (!showGrid) return;
+
+      const intervals = [50_000_000, 100_000_000, 200_000_000, 400_000_000];
+      const [sx, sy] = toScreen(0, 0);
+
+      ctx.save();
+      for (const distance of intervals) {
+        const radius = distance * worldScale();
+        ctx.beginPath();
+        ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(125, 163, 214, 0.08)";
+        ctx.lineWidth = 1 * dpr;
+        ctx.stroke();
+
+        if (showLabels) {
+          ctx.font = `${9 * dpr}px "IBM Plex Mono", monospace`;
+          ctx.fillStyle = "rgba(123, 145, 180, 0.26)";
+          ctx.textAlign = "left";
+          ctx.fillText(`${(distance / 1000).toLocaleString()} km`, sx + radius + 4, sy - 4);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawSampledPath(samples, color, options = {}) {
+      const { alpha = 0.4, dash = null, lineWidth = 1.8 } = options;
+      if (!samples.length) return;
+
+      ctx.save();
+      ctx.beginPath();
+      samples.forEach((sample, index) => {
+        const [sx, sy] = toScreen(sample.x, sample.y);
+        if (index === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      });
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = lineWidth * dpr;
+      if (dash) ctx.setLineDash(dash.map(value => value * dpr));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    function getFlybySamples(time, sampleCount = 90) {
+      const samples = [];
+      const start = MISSION_PHASES[3].start;
+      const duration = MISSION_PHASES[3].duration;
+
+      for (let i = 0; i <= sampleCount; i += 1) {
+        const progress = i / sampleCount;
+        const sampleTime = start + duration * progress + (time - simTime);
+        samples.push({ ...getFlybyState(sampleTime, progress), label: "Lunar flyby", body: "moon" });
+      }
+
+      return samples;
+    }
+
+    let simTime = 0;
+    let speed = 1.0;
+    let playing = true;
+    let showTrail = true;
+    let showLabels = true;
+    let showGrid = true;
+    let scrubResumeState = null;
+    let hasPainted = false;
+    let hoverPointer = null;
+    let hoverState = null;
+
+    const trail = [];
+    const MAX_TRAIL = 520;
+
+    function formatNumber(value, digits = 0) {
+      return value.toLocaleString(undefined, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits
+      });
+    }
+
+    function formatTime(seconds) {
+      const safe = Math.max(0, Math.floor(seconds));
+      const hours = Math.floor(safe / 3600);
+      const minutes = Math.floor((safe % 3600) / 60);
+      const secs = safe % 60;
+      return `T+ ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    }
+
+    function formatDuration(seconds) {
+      const hours = seconds / 3600;
+      if (hours >= 1) return `${hours.toFixed(1)} hr`;
+      return `${Math.round(seconds / 60)} min`;
+    }
+
+    function formatDistanceMeters(value) {
+      return `${formatNumber(value / 1000, 0)} km`;
+    }
+
+    function formatVelocity(value) {
+      return `${formatNumber(value, 0)} m/s`;
+    }
+
+    function formatAngle(rad) {
+      return `${formatNumber((rad || 0) * 180 / Math.PI, 2)}°`;
+    }
+
+    function setText(node, value) {
+      const next = String(value);
+      if (node.textContent !== next) node.textContent = next;
+    }
+
+    function syncToggle(button, active, label) {
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      if (label && button.textContent !== label) button.textContent = label;
+    }
+
+    function setSpeed(nextSpeed) {
+      speed = clamp(nextSpeed, 0.1, 10);
+      ui.speedSlider.value = speed.toFixed(1);
+      setText(ui.speedVal, `${speed.toFixed(1)}x`);
+    }
+
+    function resetSimulation() {
+      ui.timelineScrubber.value = "0";
+      setText(ui.scrubberReadout, formatTime(0));
+      simTime = 0;
+      trail.length = 0;
+      playing = true;
+      syncToggle(ui.btnPlay, true, "Pause");
+    }
+
+    function jumpToPhase(index) {
+      const safeIndex = clamp(index, 0, MISSION_PHASES.length - 1);
+      simTime = MISSION_PHASES[safeIndex].start;
+      trail.length = 0;
+    }
+
+    function stepPhase(direction) {
+      const currentIndex = getPhaseAtTime(simTime).index;
+      jumpToPhase(currentIndex + direction);
+    }
+
+    function bindPhaseDurations() {
+      ui.phaseCards.forEach((card, index) => {
+        const durationEl = card.querySelector(".phase-duration");
+        durationEl.textContent = formatDuration(MISSION_PHASES[index].duration);
+      });
+    }
+
+    bindPhaseDurations();
+    setSpeed(1);
+
+    ui.btnPlay.addEventListener("click", () => {
+      playing = !playing;
+      syncToggle(ui.btnPlay, playing, playing ? "Pause" : "Play");
+    });
+
+    ui.btnTrail.addEventListener("click", () => {
+      showTrail = !showTrail;
+      syncToggle(ui.btnTrail, showTrail, "Trail");
+      if (!showTrail) trail.length = 0;
+    });
+
+    ui.btnLabels.addEventListener("click", () => {
+      showLabels = !showLabels;
+      syncToggle(ui.btnLabels, showLabels, "Labels");
+    });
+
+    ui.btnGrid.addEventListener("click", () => {
+      showGrid = !showGrid;
+      syncToggle(ui.btnGrid, showGrid, "Grid");
+    });
+
+    ui.btnReset.addEventListener("click", resetSimulation);
+    ui.btnResetHero.addEventListener("click", resetSimulation);
+    ui.btnJumpFlyby.addEventListener("click", () => jumpToPhase(3));
+
+    ui.speedSlider.addEventListener("input", () => {
+      setSpeed(Number.parseFloat(ui.speedSlider.value));
+    });
+
+    ui.phaseCards.forEach(card => {
+      card.addEventListener("click", () => {
+        jumpToPhase(Number.parseInt(card.dataset.phase, 10));
+      });
+    });
+
+    function startScrub() {
+      scrubResumeState = playing;
+      playing = false;
+      syncToggle(ui.btnPlay, false, "Play");
+    }
+
+    function endScrub() {
+      if (scrubResumeState !== null) {
+        playing = scrubResumeState;
+        scrubResumeState = null;
+        syncToggle(ui.btnPlay, playing, playing ? "Pause" : "Play");
+      }
+    }
+
+    ui.timelineScrubber.addEventListener("pointerdown", startScrub);
+    ui.timelineScrubber.addEventListener("pointerup", endScrub);
+    ui.timelineScrubber.addEventListener("pointercancel", endScrub);
+    ui.timelineScrubber.addEventListener("change", endScrub);
+    document.addEventListener("pointerup", endScrub);
+    document.addEventListener("pointercancel", endScrub);
+    window.addEventListener("blur", endScrub);
+    ui.timelineScrubber.addEventListener("input", () => {
+      simTime = (Number.parseInt(ui.timelineScrubber.value, 10) / 1000) * totalDuration;
+      setText(ui.scrubberReadout, formatTime(simTime));
+      trail.length = 0;
+      refreshTooltip();
+    });
+
+    document.addEventListener("keydown", event => {
+      const activeTag = document.activeElement ? document.activeElement.tagName : "";
+      if (["INPUT", "TEXTAREA"].includes(activeTag)) return;
+
+      if (event.code === "Space") {
+        event.preventDefault();
+        playing = !playing;
+        syncToggle(ui.btnPlay, playing, playing ? "Pause" : "Play");
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        stepPhase(1);
+      } else if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        stepPhase(-1);
+      } else if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        setSpeed(speed + 0.2);
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        setSpeed(speed - 0.2);
+      } else if (event.key.toLowerCase() === "r") {
+        resetSimulation();
+      }
+    });
+
+    function getCameraTarget(phaseIndex, spacecraft, moon) {
+      if (phaseIndex === 0) return { centerX: 0, centerY: 0, zoom: 8.4, label: "Earth focus" };
+      if (phaseIndex === 1) return { centerX: 0, centerY: 0, zoom: 10.2, label: "Departure focus" };
+      if (phaseIndex === 2) return {
+        centerX: lerp(0, spacecraft.x, 0.42),
+        centerY: spacecraft.y * 0.22,
+        zoom: 1.42,
+        label: "Outbound corridor"
+      };
+      if (phaseIndex === 3) return {
+        centerX: moon.x + (spacecraft.x - moon.x) * 0.16,
+        centerY: moon.y + (spacecraft.y - moon.y) * 0.16,
+        zoom: 8.2,
+        label: "Lunar encounter"
+      };
+      if (phaseIndex === 4) return {
+        centerX: lerp(0, spacecraft.x, 0.36),
+        centerY: spacecraft.y * 0.18,
+        zoom: 1.52,
+        label: "Return corridor"
+      };
+      return { centerX: 0, centerY: 0, zoom: 9.8, label: "Entry focus" };
+    }
+
+    function updateCamera(spacecraft, moon, phaseIndex) {
+      const target = getCameraTarget(phaseIndex, spacecraft, moon);
+      viewState.centerX = lerp(viewState.centerX, target.centerX, 0.08);
+      viewState.centerY = lerp(viewState.centerY, target.centerY, 0.08);
+      viewState.zoom = lerp(viewState.zoom, target.zoom, 0.08);
+      viewState.label = target.label;
+    }
+
+    function updateScaleIndicator() {
+      const cssPixelsPerMeter = worldScale() / dpr;
+      const steps = [1_000_000, 2_000_000, 5_000_000, 10_000_000, 20_000_000, 50_000_000, 100_000_000];
+      let selected = steps[0];
+      let width = cssPixelsPerMeter * selected;
+
+      for (const step of steps) {
+        const candidateWidth = cssPixelsPerMeter * step;
+        if (candidateWidth >= 56 && candidateWidth <= 180) {
+          selected = step;
+          width = candidateWidth;
+          break;
+        }
+      }
+
+      ui.scaleRulerLine.style.width = `${Math.max(42, Math.round(width))}px`;
+      setText(ui.scaleRulerLabel, `${formatNumber(selected / 1000, 0)} km`);
+    }
+
+    function drawSpacecraftMarker(spacecraft, color) {
+      const [sx, sy] = toScreen(spacecraft.x, spacecraft.y);
+      const velocity = normalizeVector(spacecraft.vx || 0, spacecraft.vy || 0, 1, 0);
+      const angle = Math.atan2(-velocity.y, velocity.x);
+
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(angle);
+
+      const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 18 * dpr);
+      glow.addColorStop(0, rgba(color, 0.82));
+      glow.addColorStop(0.45, rgba(color, 0.18));
+      glow.addColorStop(1, "transparent");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 * dpr, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(10 * dpr, 0);
+      ctx.lineTo(-7 * dpr, 6 * dpr);
+      ctx.lineTo(-4 * dpr, 0);
+      ctx.lineTo(-7 * dpr, -6 * dpr);
+      ctx.closePath();
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(10 * dpr, 0);
+      ctx.lineTo(-7 * dpr, 6 * dpr);
+      ctx.lineTo(-7 * dpr, -6 * dpr);
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 1 * dpr;
+      ctx.stroke();
+      ctx.restore();
+
+      drawLabel("Orion", spacecraft.x, spacecraft.y, color, 0, -22);
+    }
+
+    function drawTrail() {
+      if (!showTrail || trail.length < 2) return;
+
+      for (let i = 1; i < trail.length; i += 1) {
+        const previous = trail[i - 1];
+        const current = trail[i];
+        const [x1, y1] = toScreen(previous.x, previous.y);
+        const [x2, y2] = toScreen(current.x, current.y);
+        const alpha = i / trail.length;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = rgba(current.color, alpha * 0.72);
+        ctx.lineWidth = (0.4 + alpha * 2.2) * dpr;
+        ctx.stroke();
+      }
+    }
+
+    function drawHoverMarker() {
+      if (!hoverState) return;
+      const [sx, sy] = toScreen(hoverState.x, hoverState.y);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6 * dpr, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.lineWidth = 1.4 * dpr;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function getInteractiveSamples() {
+      return [
+        ...heoReferenceSamples,
+        ...outboundReferenceSamples,
+        ...returnReferenceSamples,
+        ...entryReferenceSamples,
+        ...getFlybySamples(simTime)
+      ];
+    }
+
+    function describeSample(sample) {
+      const earthRange = Math.hypot(sample.x, sample.y);
+      const moon = getMoonState(simTime);
+      const moonRange = Math.hypot(sample.x - moon.x, sample.y - moon.y);
+      const inertialSpeed = Math.hypot(sample.vx || 0, sample.vy || 0) || sample.inertialSpeed || sample.speed || 0;
+      const speed = sample.body === "moon" ? (sample.speed || inertialSpeed) : inertialSpeed;
+
+      if (sample.body === "moon") {
+        return `${sample.label}\nAlt ${formatDistanceMeters(Math.max(0, moonRange - R_MOON))} • Speed ${formatVelocity(speed)} • Moon range ${formatDistanceMeters(moonRange)}`;
+      }
+
+      return `${sample.label}\nAlt ${formatDistanceMeters(Math.max(0, earthRange - R_EARTH))} • Speed ${formatVelocity(speed)} • Earth range ${formatDistanceMeters(earthRange)}`;
+    }
+
+    function clearTooltip() {
+      hoverState = null;
+      ui.trajectoryTooltip.hidden = true;
+      ui.trajectoryTooltip.classList.remove("is-visible");
+    }
+
+    function refreshTooltip() {
+      if (!hoverPointer) {
+        clearTooltip();
+        return;
+      }
+
+      const candidates = getInteractiveSamples();
+      let nearest = null;
+      let minDistance = Infinity;
+
+      for (const sample of candidates) {
+        const [sx, sy] = toScreen(sample.x, sample.y);
+        const distance = Math.hypot(sx - hoverPointer.canvasX, sy - hoverPointer.canvasY);
+        if (distance < minDistance) {
+          minDistance = distance;
+          nearest = sample;
+        }
+      }
+
+      if (!nearest || minDistance > 18 * dpr) {
+        clearTooltip();
+        return;
+      }
+
+      hoverState = nearest;
+      const [title, body] = describeSample(nearest).split("\n");
+      setText(ui.tooltipTitle, title);
+      setText(ui.tooltipBody, body);
+      ui.trajectoryTooltip.hidden = false;
+      ui.trajectoryTooltip.classList.add("is-visible");
+      ui.trajectoryTooltip.style.left = `${hoverPointer.cssX + 16}px`;
+      ui.trajectoryTooltip.style.top = `${hoverPointer.cssY + 16}px`;
+    }
+
+    canvas.addEventListener("mousemove", event => {
+      const rect = canvas.getBoundingClientRect();
+      hoverPointer = {
+        canvasX: (event.clientX - rect.left) * dpr,
+        canvasY: (event.clientY - rect.top) * dpr,
+        cssX: clamp(event.clientX - rect.left, 12, rect.width - 220),
+        cssY: clamp(event.clientY - rect.top, 12, rect.height - 96)
+      };
+      refreshTooltip();
+    });
+
+    canvas.addEventListener("mouseleave", () => {
+      hoverPointer = null;
+      clearTooltip();
+    });
+
+    canvas.addEventListener("touchstart", () => {
+      hoverPointer = null;
+      clearTooltip();
+    }, { passive: true });
+
+    function updateUI(spacecraft, t, moon, phaseInfo) {
+      const { index, localTime, phase } = phaseInfo;
+      const phaseProgress = saturate(localTime / phase.duration);
+      const earthRange = Math.hypot(spacecraft.x, spacecraft.y);
+      const moonRange = Math.hypot(spacecraft.x - moon.x, spacecraft.y - moon.y);
+      const inertialSpeed = Math.hypot(spacecraft.vx || 0, spacecraft.vy || 0) || spacecraft.inertialSpeed || spacecraft.speed || 0;
+      const speedValue = spacecraft.body === "moon" ? (spacecraft.speed || inertialSpeed) : inertialSpeed;
+      const referenceAltitude = spacecraft.body === "moon"
+        ? Math.max(0, moonRange - R_MOON)
+        : Math.max(0, earthRange - R_EARTH);
+      const detail = PHASE_DETAILS[index];
+
+      document.documentElement.style.setProperty("--phase-accent", detail.accent);
+
+      setText(ui.heroPhase, phase.name);
+      setText(ui.heroClock, formatTime(t));
+      setText(ui.heroProgress, `${(t / totalDuration * 100).toFixed(1)}%`);
+
+      setText(ui.phaseKicker, `Phase ${String(index + 1).padStart(2, "0")}`);
+      setText(ui.phaseName, phase.name);
+      setText(ui.phaseSubtitle, detail.subtitle);
+      setText(ui.phaseSummaryTitle, phase.name);
+      setText(ui.phaseSummaryCopy, detail.summary);
+      setText(ui.phaseObjective, detail.objective);
+      setText(ui.phaseReference, detail.reference);
+      setText(ui.phaseWindow, `${formatTime(localTime)} / ${formatDuration(phase.duration)}`);
+
+      setText(ui.overlayRegime, detail.regime);
+      setText(ui.overlayReference, spacecraft.body === "moon" ? "Moon" : "Earth");
+      setText(ui.overlayProgress, `${(phaseProgress * 100).toFixed(1)}%`);
+      setText(ui.overlayEarthRange, formatDistanceMeters(earthRange));
+      setText(ui.overlayMoonRange, formatDistanceMeters(moonRange));
+      setText(ui.overlaySpeed, formatVelocity(speedValue));
+      setText(ui.overlayAltitude, formatDistanceMeters(referenceAltitude));
+      setText(ui.overlayView, `${viewState.label} / ${viewState.zoom.toFixed(1)}x`);
+
+      setText(ui.scrubberReadout, formatTime(t));
+
+      setText(ui.metricEarthRange, formatDistanceMeters(earthRange));
+      setText(ui.metricMoonRange, formatDistanceMeters(moonRange));
+      setText(ui.metricSpeed, formatVelocity(speedValue));
+      setText(ui.metricAltitude, formatDistanceMeters(referenceAltitude));
+      setText(ui.metricPhaseProgress, `${(phaseProgress * 100).toFixed(1)}%`);
+      setText(ui.metricRegime, detail.regime);
+      setText(ui.metricTrueAnomaly, formatAngle(spacecraft.nu));
+      setText(ui.metricMeanAnomaly, formatAngle(spacecraft.M));
+
+      ui.phaseCards.forEach((card, cardIndex) => {
+        const fill = card.querySelector(".phase-progress-fill");
+        card.classList.toggle("active", cardIndex === index);
+        card.classList.toggle("complete", cardIndex < index);
+
+        if (cardIndex < index) fill.style.transform = "scaleX(1)";
+        else if (cardIndex === index) fill.style.transform = `scaleX(${phaseProgress.toFixed(4)})`;
+        else fill.style.transform = "scaleX(0)";
+      });
+
+      if (document.activeElement !== ui.timelineScrubber) {
+        ui.timelineScrubber.value = String(Math.round((t / totalDuration) * 1000));
+      }
+
+      updateScaleIndicator();
+    }
+
+    let lastTime = performance.now();
+
+    function advanceSimulation(dtSeconds) {
+      if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return;
+      simTime += dtSeconds * speed * HOURS;
+      if (simTime > totalDuration) {
+        simTime = 0;
+        trail.length = 0;
+      }
+    }
+
+    function buildSnapshotState() {
+      const phaseInfo = getPhaseAtTime(simTime);
+      const moon = getMoonState(simTime);
+      const spacecraft = getSpacecraftState(simTime);
+      const earthRange = Math.hypot(spacecraft.x, spacecraft.y);
+      const moonRange = Math.hypot(spacecraft.x - moon.x, spacecraft.y - moon.y);
+      const inertialSpeed = Math.hypot(spacecraft.vx || 0, spacecraft.vy || 0) || spacecraft.inertialSpeed || spacecraft.speed || 0;
+      const displaySpeed = spacecraft.body === "moon" ? (spacecraft.speed || inertialSpeed) : inertialSpeed;
+      const referenceAltitude = spacecraft.body === "moon"
+        ? Math.max(0, moonRange - R_MOON)
+        : Math.max(0, earthRange - R_EARTH);
+
+      return {
+        simTime,
+        phaseInfo,
+        moon,
+        spacecraft,
+        earthRange,
+        moonRange,
+        inertialSpeed,
+        displaySpeed,
+        referenceAltitude
+      };
+    }
+
+    function render(now) {
+      const dt = (now - lastTime) / 1000;
+      lastTime = now;
+
+      if (playing) {
+        advanceSimulation(dt);
+      }
+
+      const phaseInfo = getPhaseAtTime(simTime);
+      const moon = getMoonState(simTime);
+      const spacecraft = getSpacecraftState(simTime);
+      const phaseColor = PHASE_DETAILS[phaseInfo.index].accent;
+
+      updateCamera(spacecraft, moon, phaseInfo.index);
+
+      ctx.clearRect(0, 0, W, H);
+      drawGrid();
+
+      const moonOrbitRadius = EARTH_MOON_DIST * worldScale();
+      const [earthScreenX, earthScreenY] = toScreen(0, 0);
+      ctx.beginPath();
+      ctx.arc(earthScreenX, earthScreenY, moonOrbitRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(214, 218, 227, 0.12)";
+      ctx.lineWidth = 1 * dpr;
+      ctx.setLineDash([6 * dpr, 6 * dpr]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawSampledPath(heoReferenceSamples, "#7db8ff", { alpha: 0.28, lineWidth: 1.2 });
+      drawSampledPath(outboundReferenceSamples, "#7dffbf", { alpha: 0.22, dash: [7, 6], lineWidth: 1.5 });
+      drawSampledPath(returnReferenceSamples, "#ff7d8f", { alpha: 0.22, dash: [7, 6], lineWidth: 1.5 });
+      drawSampledPath(entryReferenceSamples, "#bcaeff", { alpha: 0.26, dash: [4, 4], lineWidth: 1.2 });
+      drawSampledPath(getFlybySamples(simTime), "#ffc477", { alpha: 0.42, lineWidth: 1.9 });
+
+      const [moonScreenX, moonScreenY] = toScreen(moon.x, moon.y);
+      const soiRadius = SOI_MOON * worldScale();
+      ctx.beginPath();
+      ctx.arc(moonScreenX, moonScreenY, soiRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 230, 120, 0.18)";
+      ctx.lineWidth = 1 * dpr;
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      drawGlowCircle(0, 0, R_EARTH * 3, "rgb(78, 144, 255)", 28 * dpr);
+      drawGlowCircle(moon.x, moon.y, R_MOON * 3, "rgb(204, 206, 220)", 18 * dpr);
+      drawLabel("Earth", 0, 0, "#a5c7ff", 0, 28);
+      drawLabel("Moon", moon.x, moon.y, "#d2d6df", 0, 24);
+      drawDistanceLine(0, 0, moon.x, moon.y, "384,400 km");
+
+      if (showTrail) {
+        trail.push({ x: spacecraft.x, y: spacecraft.y, color: phaseColor });
+        if (trail.length > MAX_TRAIL) trail.shift();
+      }
+      drawTrail();
+      drawSpacecraftMarker(spacecraft, phaseColor);
+      drawHoverMarker();
+
+      updateUI(spacecraft, simTime, moon, phaseInfo);
+      refreshTooltip();
+
+      if (!hasPainted) {
+        hasPainted = true;
+        ui.loadingOverlay.classList.add("is-hidden");
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    window.render_game_to_text = () => {
+      const snapshot = buildSnapshotState();
+      return JSON.stringify({
+        coords: "Earth-centered meters, +x right, +y up before canvas projection",
+        simTime: Number(snapshot.simTime.toFixed(2)),
+        phaseIndex: snapshot.phaseInfo.index,
+        phaseName: snapshot.phaseInfo.phase.name,
+        phaseProgress: Number(saturate(snapshot.phaseInfo.localTime / snapshot.phaseInfo.phase.duration).toFixed(4)),
+        playing,
+        speedMultiplier: Number(speed.toFixed(1)),
+        referenceBody: snapshot.spacecraft.body,
+        earthRangeKm: Number((snapshot.earthRange / 1000).toFixed(1)),
+        moonRangeKm: Number((snapshot.moonRange / 1000).toFixed(1)),
+        referenceAltitudeKm: Number((snapshot.referenceAltitude / 1000).toFixed(1)),
+        displaySpeedMps: Number(snapshot.displaySpeed.toFixed(1)),
+        inertialSpeedMps: Number(snapshot.inertialSpeed.toFixed(1)),
+        viewLabel: viewState.label,
+        zoom: Number(viewState.zoom.toFixed(2))
+      });
+    };
+
+    window.advanceTime = ms => {
+      if (playing) {
+        advanceSimulation(Math.max(0, Number(ms) || 0) / 1000);
+      }
+      return Promise.resolve();
+    };
+
+    updateUI(getSpacecraftState(0), 0, getMoonState(0), getPhaseAtTime(0));
+    requestAnimationFrame(render);
+
+    console.info("Artemis II trajectory atlas initialized", {
+      totalDurationHours: (totalDuration / HOURS).toFixed(1),
+      simplifiedTliLowerBound: visViva(MU_EARTH, rpHEO, aTransfer) - visViva(MU_EARTH, rpHEO, aHEO),
+      referenceTliClass: REFERENCE_TLI_DV,
+      flybyAltitudeKm: FLYBY_ALTITUDE / 1000,
+      turnAngleDegrees: (turnAngle * 180 / Math.PI).toFixed(2),
+      entrySpeed: entrySpeed.toFixed(1)
+    });
+  </script>
+</body>
+</html>
