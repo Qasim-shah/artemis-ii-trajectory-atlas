@@ -2623,7 +2623,7 @@
 
     document.addEventListener("keydown", event => {
       const activeTag = document.activeElement ? document.activeElement.tagName : "";
-      if (["INPUT", "TEXTAREA"].includes(activeTag)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey || ["INPUT", "TEXTAREA", "SELECT"].includes(activeTag) || (activeTag === "BUTTON" && event.code === "Space")) return;
 
       if (event.code === "Space") {
         event.preventDefault();
@@ -3061,5 +3061,41 @@
       entrySpeed: entrySpeed.toFixed(1)
     });
   </script>
+<style>
+.orbit-bookmarks{display:flex;gap:9px;flex-wrap:wrap;align-items:center;padding:13px 0 16px}
+.orbit-bookmarks button{border:1px solid #426180;background:#132842;color:#f3f8ff;border-radius:9px;font:600 14px/1.3 system-ui,sans-serif;padding:11px 14px;cursor:pointer;min-height:44px}
+.orbit-bookmarks button:hover{background:#1d4260}
+.orbit-bookmarks span{font:13px/1.4 system-ui,sans-serif;color:#bad4e9}
+.orbit-bookmarks button:first-child{color:#b5edff;border-color:#4387ae}
+:focus-visible{outline:3px solid #a7eaff;outline-offset:3px}
+.phase-card:focus-visible{outline-offset:-4px}
+.control-btn{min-height:44px}
+@media(max-width:630px){.orbit-bookmarks button{padding:10px;font-size:13px}.orbit-bookmarks span{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
+</style>
+<script>
+(()=>{
+const tray=document.createElement('div');tray.className='orbit-bookmarks';
+tray.innerHTML='<button type="button">Mark position</button><button type="button" hidden>Return to mark</button><button type="button" hidden>Clear mark</button><span role="status">Keep a point on the trajectory while exploring another phase.</span>';
+document.querySelector('.canvas-shell').before(tray);
+const [mark,back,clear]=tray.querySelectorAll('button'),hint=tray.querySelector('span');
+let bookmark=null;
+mark.onclick=()=>{
+ bookmark=simTime;
+ back.hidden=clear.hidden=false;
+ mark.textContent='Update mark';
+ hint.textContent='Marked '+formatTime(bookmark)+' · '+ui.phaseName.textContent;
+};
+back.onclick=()=>{
+ if(bookmark===null)return;
+ simTime=bookmark;trail.length=0;playing=false;
+ syncToggle(ui.btnPlay,false,'Play');refreshTooltip();
+ hint.textContent='Paused at '+formatTime(bookmark);
+};
+clear.onclick=()=>{bookmark=null;back.hidden=clear.hidden=true;mark.textContent='Mark position';hint.textContent='Position cleared.';mark.focus()};
+if(matchMedia('(prefers-reduced-motion: reduce)').matches){playing=false;syncToggle(ui.btnPlay,false,'Play')}
+document.getElementById('orbit-canvas').setAttribute('aria-label','Illustrative orbital trajectory. The adjacent phase summary describes the current position.');
+})();
+</script>
 </body>
 </html>
