@@ -3273,7 +3273,7 @@ function journal({anchor,position='after',title='Scenario notebook',hint,fields=
  const root=host.attachShadow({mode:'open'}),sheet=document.createElement(css?'link':'style');
  if(css){sheet.rel='stylesheet';sheet.href=css}else sheet.textContent=style;
  const ui=document.createElement('details');
- ui.innerHTML='<summary><b></b><span>0 / 8</span></summary><main><p class="intro"></p><label>Snapshot name<input maxlength="72" autocomplete="off"></label><label class="reflect">Observation<textarea maxlength="1200" rows="2" placeholder="What changed? What would you try next?"></textarea></label><label class="rating">Self-check<select><option>Practicing</option><option>Revisit</option><option>Confident</option></select></label><nav><button class="primary save">Capture snapshot</button><button class="export">Export JSON</button></nav><p class="notice" role="status"></p><button class="undo-remove" hidden>Undo removal</button><section hidden><div class="line"><label>Reference<select class="left"></select></label><label>Compare with<select class="right"></select></label></div><nav><button class="repeat">Restore reference</button><button class="swap">Swap waypoints</button><button class="delta" aria-pressed="false">Changes only</button><button class="remove">Remove reference</button></nav><p class="total"></p><div class="output" role="region" aria-label="Snapshot comparison" tabindex="0"><table><thead></thead><tbody></tbody></table></div></section></main>';
+ ui.innerHTML='<summary><b></b><span>0 / 8</span></summary><main><p class="intro"></p><label>Snapshot name<input maxlength="72" autocomplete="off"></label><label class="reflect">Observation<textarea maxlength="1200" rows="2" placeholder="What changed? What would you try next?"></textarea></label><label class="rating">Self-check<select><option>Practicing</option><option>Revisit</option><option>Confident</option></select></label><nav><button class="primary save">Capture snapshot</button><button class="export">Export JSON</button><button class="view-log" aria-controls="log-panel" aria-expanded="false">View log</button></nav><div id="log-panel" hidden><label>Captured waypoints<textarea rows="6" readonly class="transcript" spellcheck="false"></textarea></label><nav><button class="plain" aria-pressed="true">Notes</button><button class="raw" aria-pressed="false">JSON</button><button class="select-log">Select all</button></nav></div><p class="notice" role="status"></p><button class="undo-remove" hidden>Undo removal</button><section hidden><div class="line"><label>Reference<select class="left"></select></label><label>Compare with<select class="right"></select></label></div><nav><button class="repeat">Restore reference</button><button class="swap">Swap waypoints</button><button class="delta" aria-pressed="false">Changes only</button><button class="remove">Remove reference</button></nav><p class="total"></p><div class="output" role="region" aria-label="Snapshot comparison" tabindex="0"><table><thead></thead><tbody></tbody></table></div></section></main>';
  root.append(sheet,ui);anchor[position](host);
  const $=s=>ui.querySelector(s),note=$('textarea'),label=$('input'),rating=$('.rating select'),left=$('.left'),right=$('.right'),save=$('.save'),repeat=$('.repeat'),delta=$('.delta'),msg=$('.notice');
  const records=[];let seq=0,changes=false;
@@ -3318,6 +3318,9 @@ function journal({anchor,position='after',title='Scenario notebook',hint,fields=
  const undo=$('.undo-remove');
  function draw(reference=0,comparison=records.length-1){
    undo.hidden=!removed;
+   $('.view-log').disabled=!records.length;
+   if(!records.length)showLog(false);
+   else if(!panel.hidden)refreshLog();
    $('summary span').textContent=records.length+' / 8';$('section').hidden=!records.length;
    $('.export').disabled=!records.length;save.disabled=records.length>=8;
    label.placeholder=(name||'Run')+' '+(seq+1);
@@ -3388,9 +3391,42 @@ function journal({anchor,position='after',title='Scenario notebook',hint,fields=
   msg.textContent='Restored '+option(record)+' to the log.';
   left.focus();
  };
+ const panel=$('#log-panel'),transcript=$('.transcript'),view=$('.view-log');
+ const asJSON=()=>JSON.stringify({version:1,title:document.title,records},null,2);
+ function refreshLog(json=$('.raw').getAttribute('aria-pressed')==='true'){
+  $('.plain').setAttribute('aria-pressed',String(!json));
+  $('.raw').setAttribute('aria-pressed',String(json));
+  transcript.value=json?asJSON():records.map(r=>[
+   option(r),...r.results.map(([key,value])=>key+' · '+value),
+   r.note||'No observation recorded.'
+  ].join('\n')).join('\n\n');
+ }
+ function showLog(open,json=false){
+  panel.hidden=!open;
+  view.setAttribute('aria-expanded',String(open));
+  view.textContent=open?'Hide log':'View log';
+  if(open)refreshLog(json);
+  else transcript.value='';
+ }
+ view.onclick=()=>showLog(panel.hidden);
+ $('.plain').onclick=()=>refreshLog(false);
+ $('.raw').onclick=()=>refreshLog(true);
+ const selectLog=()=>{transcript.focus();transcript.select()};
+ $('.select-log').onclick=selectLog;
  $('.export').onclick=()=>{
-  const blob=new Blob([JSON.stringify({version:1,title:document.title,records},null,2)],{type:'application/json'});
-  const a=create('a','');a.download=(document.title.replace(/[^a-z0-9]+/gi,'-').slice(0,50)||'lab')+'-snapshots.json';a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  let url;
+  try{
+   const a=create('a','');
+   a.download=(document.title.replace(/[^a-z0-9]+/gi,'-').slice(0,50)||'lab')+'-snapshots.json';
+   url=URL.createObjectURL(new Blob([asJSON()],{type:'application/json'}));
+   a.href=url;
+   a.click();
+   msg.textContent='JSON prepared. You can also select the text in View log.';
+  }catch{
+   showLog(true,true);
+   selectLog();
+   msg.textContent='Download unavailable. Copy the selected JSON to save your waypoints.';
+  }finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),30000)}
  };
  ui.addEventListener('keydown',e=>e.stopPropagation());
  addEventListener('pagehide',clear);init(clear);draw();return host
